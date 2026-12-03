@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Food Cost Restoran Pro</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#17212b;background:#f5f7f8}
+*{box-sizing:border-box}body{margin:0}header{background:#123b32;color:white;padding:18px 20px}
+.wrap{max-width:1050px;margin:auto;padding:18px}h1{font-size:20px;margin:0}header p{margin:5px 0 0;color:#d2e4dc;font-size:13px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+button,.btn{border:0;border-radius:9px;padding:10px 13px;background:#176b55;color:white;font-weight:600;cursor:pointer}
+button.secondary{background:#e5ece9;color:#173d33}button.danger{background:#a92e35}button:disabled{opacity:.5;cursor:not-allowed}
+.panel,.card{background:white;border:1px solid #e2e8e5;border-radius:13px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+label{display:block;font-size:13px;font-weight:650;margin:9px 0 5px}
+input,select{width:100%;padding:11px;border:1px solid #ccd7d2;border-radius:8px;font:inherit;background:white}
+small,.muted{color:#64736d;font-size:12px}.hidden{display:none!important}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:10px 7px;border-bottom:1px solid #edf0ee}th{color:#64736d;font-size:12px}
+.stat{font-size:23px;font-weight:750;margin-top:5px}.tag{display:inline-block;background:#e6f3ed;color:#176b55;padding:4px 8px;border-radius:20px;font-size:12px}
+#notice{padding:10px;border-radius:8px;margin-bottom:12px;background:#fff4d9;color:#664c12;white-space:pre-wrap}
+#notice.good{background:#e6f3ed;color:#176b55}#notice.bad{background:#fde9e9;color:#8d2028}
+.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{padding:7px 9px;font-size:12px}
+@media(max-width:600px){.wrap{padding:12px}header{padding:16px 13px}table{font-size:12px}th,td{padding:8px 4px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>🍽️ FOOD COST RESTORAN PRO</h1><p>Kelola bahan baku, resep, HPP, harga jual, dan food cost</p></div></header>
+<main class="wrap">
+<div id="notice">Masukkan konfigurasi Supabase untuk mulai menggunakan aplikasi.</div>
+<section id="config" class="panel">
+<h2>Konfigurasi koneksi</h2>
+<p class="muted">Masukkan Project URL dan Publishable Key dari Supabase. Keduanya disimpan di browser ini saja.</p>
+<label>Supabase Project URL</label><input id="projectUrl" placeholder="https://xxxx.supabase.co" autocomplete="url">
+<label>Supabase Publishable Key / anon key</label><input id="publishableKey" placeholder="sb_publishable_... atau anon key" autocomplete="off">
+<div class="row" style="margin-top:12px"><button id="connectBtn">Hubungkan aplikasi</button><button class="secondary" id="clearConfig">Hapus konfigurasi dari browser</button></div>
+</section>
+
+<section id="auth" class="panel hidden">
+<h2>Login Admin</h2><p class="muted">Gunakan email dan password admin yang sudah dibuat di Supabase Authentication.</p>
+<label>Email admin</label><input id="email" type="email" placeholder="admin@email.com" autocomplete="username">
+<label>Password</label><input id="password" type="password" placeholder="Password" autocomplete="current-password">
+<div class="row" style="margin-top:12px"><button id="loginBtn">Login</button><button class="secondary" id="resetBtn">Kirim reset password</button></div>
+</section>
+
+<section id="app" class="hidden">
+<div class="panel row"><div><strong id="who"></strong><div class="muted">Sesi admin aktif</div></div><button class="secondary" id="logoutBtn" style="max-width:130px">Logout</button></div>
+<nav>
+<button data-tab="dashboard">Dashboard</button><button class="secondary" data-tab="ingredients">Bahan baku</button><button class="secondary" data-tab="recipes">Resep & HPP</button>
+</nav>
+<section id="dashboard" class="tab">
+<div class="grid">
+<div class="card"><div class="muted">Jumlah bahan baku</div><div class="stat" id="statIngredients">0</div></div>
+<div class="card"><div class="muted">Jumlah resep</div><div class="stat" id="statRecipes">0</div></div>
+<div class="card"><div class="muted">Rata-rata food cost</div><div class="stat" id="statFc">0%</div></div>
+</div>
+<div class="panel"><h2>Ringkasan resep</h2><div id="dashboardRecipes" class="muted">Belum ada resep.</div></div>
+</section>
+
+<section id="ingredients" class="tab hidden">
+<div class="panel"><h2>Tambah bahan baku</h2>
+<div class="grid"><div><label>Nama bahan</label><input id="ingName" placeholder="Contoh: Beras"></div>
+<div><label>Satuan pembelian/pemakaian</label><select id="ingUnit"><option>kg</option><option>gram</option><option>liter</option><option>ml</option><option>butir</option><option>pcs</option><option>porsi</option></select></div>
+<div><label>Harga per satuan (Rp)</label><input id="ingCost" type="number" min="0" step="0.01" placeholder="15000"></div></div>
+<button id="addIngredient" style="margin-top:12px">Simpan bahan</button>
+</div>
+<div class="panel"><h2>Daftar bahan baku</h2><div id="ingredientList" class="muted">Memuat...</div></div>
+</section>
+
+<section id="recipes" class="tab hidden">
+<div class="panel"><h2>Buat resep</h2>
+<label>Nama menu</label><input id="recipeName" placeholder="Contoh: Nasi Goreng Spesial">
+<div class="grid"><div><label>Jumlah porsi yang dihasilkan</label><input id="recipePortions" type="number" min="0.01" step="0.01" value="1"></div>
+<div><label>Harga jual per porsi (Rp)</label><input id="recipePrice" type="number" min="0" step="1" value="20000"></div>
+<div><label>Biaya tambahan per resep (Rp)</label><input id="recipeExtra" type="number" min="0" step="1" value="0"></div></div>
+<h3>Bahan dalam resep</h3><div id="recipeLines"></div>
+<button class="secondary" id="addLine" type="button">+ Tambah bahan ke resep</button>
+<div class="card" style="margin-top:14px"><div class="muted">Estimasi HPP per porsi</div><div class="stat" id="previewHpp">Rp0</div><div class="muted" id="previewFc">Food cost: 0%</div></div>
+<button id="saveRecipe">Simpan resep ke database</button>
+</div>
+<div class="panel"><h2>Daftar resep tersimpan</h2><div id="recipeList" class="muted">Memuat...</div></div>
+</section>
+</section>
+</main>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+let client=null, ingredients=[], recipes=[], recipeItems=[];
+const money = n => 'Rp' + Math.round(Number(n)||0).toLocaleString('id-ID');
+function notify(msg,type=''){ $('notice').textContent=msg; $('notice').className=type; }
+function show(id,on){$(id).classList.toggle('hidden',!on)}
+function validConfig(url,key){return /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(url) && key.length>20}
+async function connect(){
+ const url=$('projectUrl').value.trim().replace(/\/$/,''); const key=$('publishableKey').value.trim();
+ if(!validConfig(url,key)){notify('Project URL atau Publishable Key belum sesuai. Periksa kembali nilainya.','bad');return}
+ try{
+ client=window.supabase.createClient(url,key);
+ localStorage.setItem('fc_project_url',url);localStorage.setItem('fc_publishable_key',key);
+ show('config',false);show('auth',true);notify('Koneksi siap. Silakan login menggunakan akun admin.','good');
+ const {data:{session}}=await client.auth.getSession(); if(session) await enterApp(session.user);
+ client.auth.onAuthStateChange((event,session)=>{if(session) setTimeout(()=>enterApp(session.user),0);else if(event==='SIGNED_OUT'){show('app',false);show('auth',true)}});
+ }catch(e){notify('Gagal membuat koneksi: '+e.message,'bad')}
+}
+async function enterApp(user){show('auth',false);show('config',false);show('app',true);$('who').textContent=user.email||'Admin';await refreshAll()}
+async function login(){
+ const {error}=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
+ if(error) notify('Login gagal: '+error.message,'bad');
+}
+async function resetPassword(){
+ const email=$('email').value.trim();if(!email){notify('Isi email admin terlebih dahulu.','bad');return}
+ const {error}=await client.auth.resetPasswordForEmail(email);
+ notify(error?'Gagal mengirim reset: '+error.message:'Jika email terdaftar, instruksi reset password akan dikirim.','');
+}
+async function refreshAll(){
+ const [a,b]=await Promise.all([client.from('ingredients').select('*').order('name'),client.from('recipes').select('*').order('name')]);
+ if(a.error||b.error){notify('Gagal membaca database: '+(a.error||b.error).message,'bad');return}
+ ingredients=a.data;recipes=b.data;
+ const {data:lines,error}=await client.from('recipe_items').select('*');
+ if(error){notify('Gagal membaca rincian resep: '+error.message,'bad');return}
+ recipeItems=lines;
+ renderIngredients();renderRecipes();renderDashboard();
+}
+function renderIngredients(){
+ if(!ingredients.length){$('ingredientList').textContent='Belum ada bahan baku.';return}
+ $('ingredientList').innerHTML='<table><thead><tr><th>Bahan</th><th>Satuan</th><th>Harga/satuan</th><th>Aksi</th></tr></thead><tbody>'+ingredients.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.unit)}</td><td>${money(x.cost_per_unit)}</td><td><div class="actions"><button class="secondary" data-edit-ing="${x.id}">Ubah</button><button class="danger" data-del-ing="${x.id}">Hapus</button></div></td></tr>`).join('')+'</tbody></table>';
+}
+function renderRecipes(){
+ if(!recipes.length){$('recipeList').textContent='Belum ada resep.';return}
+ $('recipeList').innerHTML='<table><thead><tr><th>Menu</th><th>HPP/porsi</th><th>Harga jual</th><th>FC</th><th>Aksi</th></tr></thead><tbody>'+recipes.map(r=>{const c=calc(r);return `<tr><td>${esc(r.name)}</td><td>${money(c.hpp)}</td><td>${money(r.selling_price)}</td><td>${c.fc.toFixed(1)}%</td><td><div class="actions"><button class="danger" data-del-rec="${r.id}">Hapus</button></div></td></tr>`}).join('')+'</tbody></table>';
+}
+function calc(r){const lines=recipeItems.filter(x=>x.recipe_id===r.id);const cost=lines.reduce((s,x)=>{const ing=ingredients.find(i=>i.id===x.ingredient_id);return s+(ing?Number(ing.cost_per_unit)*Number(x.quantity):0)},0)+Number(r.extra_cost||0);const hpp=cost/Number(r.portions||1);return {hpp,fc:Number(r.selling_price)>0?hpp/Number(r.selling_price)*100:0}}
+function renderDashboard(){
+ $('statIngredients').textContent=ingredients.length;$('statRecipes').textContent=recipes.length;
+ const vals=recipes.map(calc);$('statFc').textContent=vals.length?(vals.reduce((s,x)=>s+x.fc,0)/vals.length).toFixed(1)+'%':'0%';
+ $('dashboardRecipes').innerHTML=recipes.length?'<table><thead><tr><th>Menu</th><th>HPP/porsi</th><th>FC</th></tr></thead><tbody>'+recipes.map(r=>{const c=calc(r);return `<tr><td>${esc(r.name)}</td><td>${money(c.hpp)}</td><td>${c.fc.toFixed(1)}%</td></tr>`}).join('')+'</tbody></table>':'Belum ada resep.';
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function addIngredient(){
+ const name=$('ingName').value.trim(),unit=$('ingUnit').value,cost=Number($('ingCost').value);
+ if(!name||!Number.isFinite(cost)||cost<0){notify('Isi nama bahan dan harga yang benar.','bad');return}
+ const {error}=await client.from('ingredients').insert({name,unit,cost_per_unit:cost});
+ if(error){notify('Gagal menyimpan bahan: '+error.message,'bad');return}
+ $('ingName').value='';$('ingCost').value='';notify('Bahan berhasil disimpan.','good');await refreshAll()
+}
+async function ingredientAction(e){
+ const edit=e.target.closest('[data-edit-ing]');const del=e.target.closest('[data-del-ing]');
+ if(edit){const x=ingredients.find(i=>i.id===edit.dataset.editIng);const name=prompt('Nama bahan:',x.name);if(name===null)return;const cost=prompt('Harga per satuan (Rp):',x.cost_per_unit);if(cost===null)return;const {error}=await client.from('ingredients').update({name:name.trim(),cost_per_unit:Number(cost)}).eq('id',x.id);if(error)notify(error.message,'bad');else await refreshAll()}
+ if(del){if(!confirm('Hapus bahan ini? Bahan yang masih dipakai resep tidak dapat dihapus.'))return;const {error}=await client.from('ingredients').delete().eq('id',del.dataset.delIng);if(error)notify('Tidak dapat menghapus: '+error.message,'bad');else await refreshAll()}
+}
+function addRecipeLine(){
+ const div=document.createElement('div');div.className='grid recipe-line card';
+ div.innerHTML='<div><label>Bahan</label><select class="line-ing">'+ingredients.map(i=>`<option value="${i.id}">${esc(i.name)} (${esc(i.unit)})</option>`).join('')+'</select></div><div><label>Jumlah dipakai (satuan bahan)</label><input class="line-qty" type="number" min="0.001" step="0.001" value="1"></div><div><label>&nbsp;</label><button class="danger remove-line" type="button">Hapus baris</button></div>';
+ div.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',preview));div.querySelector('.remove-line').onclick=()=>{div.remove();preview()};
+ $('recipeLines').appendChild(div);preview()
+}
+function preview(){
+ const cost=[...document.querySelectorAll('.recipe-line')].reduce((s,d)=>{const ing=ingredients.find(i=>i.id===d.querySelector('.line-ing').value);return s+(ing?Number(ing.cost_per_unit)*Number(d.querySelector('.line-qty').value||0):0)},0)+Number($('recipeExtra').value||0);
+ const portions=Math.max(.001,Number($('recipePortions').value)||1),hpp=cost/portions,price=Number($('recipePrice').value)||0;
+ $('previewHpp').textContent=money(hpp);$('previewFc').textContent='Food cost: '+(price>0?(hpp/price*100).toFixed(1):'0.0')+'%';
+}
+async function saveRecipe(){
+ const name=$('recipeName').value.trim(),portions=Number($('recipePortions').value),price=Number($('recipePrice').value),extra=Number($('recipeExtra').value||0);
+ const lines=[...document.querySelectorAll('.recipe-line')].map(d=>({ingredient_id:d.querySelector('.line-ing').value,quantity:Number(d.querySelector('.line-qty').value)}));
+ if(!name||!portions||portions<=0||!lines.length||lines.some(x=>!x.ingredient_id||!x.quantity||x.quantity<=0)){notify('Lengkapi nama menu, jumlah porsi, dan bahan resep.','bad');return}
+ const {data:r,error}=await client.from('recipes').insert({name,portions,selling_price:price,extra_cost:extra}).select().single();
+ if(error){notify('Gagal menyimpan resep: '+error.message,'bad');return}
+ const payload=lines.map(x=>({...x,recipe_id:r.id}));
+ const result=await client.from('recipe_items').insert(payload);
+ if(result.error){await client.from('recipes').delete().eq('id',r.id);notify('Gagal menyimpan rincian resep: '+result.error.message,'bad');return}
+ $('recipeName').value='';$('recipeLines').innerHTML='';notify('Resep dan rincian bahan berhasil disimpan.','good');await refreshAll()
+}
+async function deleteRecipe(id){
+ if(!confirm('Hapus resep ini beserta rincian bahannya?'))return;
+ const {error}=await client.from('recipes').delete().eq('id',id);
+ if(error)notify('Gagal menghapus resep: '+error.message,'bad');else{notify('Resep dihapus.','good');await refreshAll()}
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.add('hidden'));$(b.dataset.tab).classList.remove('hidden');document.querySelectorAll('[data-tab]').forEach(x=>x.className=x===b?'':'secondary')});
+$('connectBtn').onclick=connect;
+$('clearConfig').onclick=()=>{localStorage.removeItem('fc_project_url');localStorage.removeItem('fc_publishable_key');$('projectUrl').value='';$('publishableKey').value='';notify('Konfigurasi lokal dihapus.','good')};
+$('loginBtn').onclick=login;$('resetBtn').onclick=resetPassword;
+$('logoutBtn').onclick=async()=>{await client.auth.signOut()};
+$('addIngredient').onclick=addIngredient;$('ingredientList').onclick=ingredientAction;
+$('addLine').onclick=()=>{if(!ingredients.length){notify('Tambahkan bahan baku terlebih dahulu.','bad');return}addRecipeLine()};
+$('saveRecipe').onclick=saveRecipe;
+['recipePortions','recipePrice','recipeExtra'].forEach(id=>$(id).addEventListener('input',preview));
+const u=localStorage.getItem('fc_project_url'),k=localStorage.getItem('fc_publishable_key');
+if(u&&k){$('projectUrl').value=u;$('publishableKey').value=k;connect()}
+})();
+</script>
+</body></html>
